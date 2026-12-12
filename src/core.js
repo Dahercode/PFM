@@ -21,6 +21,7 @@ const PFM = (() => {
     { name: "Livraison repas", type: "expense" },
     { name: "Abonnements & digital", type: "expense" },
     { name: "Télécom", type: "expense" },
+    { name: "Eau / Électricité", type: "expense" },
     { name: "Transport & carburant", type: "expense" },
     { name: "Shopping & vêtements", type: "expense" },
     { name: "Sport", type: "expense" },
@@ -50,6 +51,7 @@ const PFM = (() => {
     [/MCDO|MC ?DONALD|SHAWARMA|CUCINA|PIZZ|BURGER|\bKFC\b|CAFE|COFFEE|STARBUCKS|FRESH BOL|SMOOTHIE|ADHAM CHEF|CTR FOOD|RESTAU|SUSHI|TACOS|\bPAUL\b/, "Restaurants & cafés"],
     [/NETFLIX|SPOTIFY|APPLE\.COM|ANTHROPIC|CLAUDE|GOOGLE|CLEENG|YOUTUBE|DISNEY|SHAHID|\bOSN\b|OPENAI|CHATGPT|AMAZON PRIME|MICROSOFT/, "Abonnements & digital"],
     [/\bIAM\b|INWI|ORANGE|MAROC TELECOM/, "Télécom"],
+    [/\bSRM\b|SRM-?CS|LYDEC|REDAL|AMENDIS|\bONEE\b|\bRADEE/, "Eau / Électricité"],
     [/CIRCLE K|AFRIQUIA|SHELL|TOTAL ?ENERGIES|WINXO|PETROM|OLA ENERGY|AUTOROUTE|TAXI|YASSIR|CAREEM|UBER|INDRIVE|ONCF|PARKING|STATION/, "Transport & carburant"],
     [/PLANET SPORT|DECATHLON|GO SPORT|CITY CLUB|FITNESS|\bGYM\b/, "Sport"],
     [/LEFTIES|KOTON|ZARA|H&M|LC WAIKIKI|DEFACTO|BERSHKA|PULL ?& ?BEAR|MANGO|MASSIMO|PRIMARK/, "Shopping & vêtements"],
@@ -71,7 +73,7 @@ const PFM = (() => {
 
   // Budgets proposés (MAD / mois), calibrés sur les dépenses observées pour viser l'objectif d'épargne mensuel.
   const PROPOSED_BUDGETS = {
-    "Logement": 3520, "Retraits espèces": 2000, "Repas au travail": 1000, "Courses": 2000,
+    "Logement": 3520, "Eau / Électricité": 400, "Retraits espèces": 2000, "Repas au travail": 1000, "Courses": 2000,
     "Shopping & vêtements": 800, "Abonnements & digital": 700, "Livraison repas": 600,
     "Restaurants & cafés": 600, "Sport": 600, "Cadeaux & famille": 500, "Télécom": 400,
     "Transport & carburant": 400, "Loisirs": 400, "Santé": 300, "Divers": 300,
@@ -81,7 +83,7 @@ const PFM = (() => {
   const ICONS = {
     "Salaire": "💼", "Cashback & remboursements": "🎁", "Autres revenus": "💰", "Transfert interne": "🔁",
     "Daret (épargne)": "🤝", "Courses": "🛒", "Repas au travail": "🥪", "Restaurants & cafés": "🍽️",
-    "Livraison repas": "🛵", "Abonnements & digital": "📺", "Télécom": "📱", "Transport & carburant": "⛽",
+    "Livraison repas": "🛵", "Abonnements & digital": "📺", "Télécom": "📱", "Eau / Électricité": "💡", "Transport & carburant": "⛽",
     "Shopping & vêtements": "🛍️", "Sport": "🏋️", "Voyages & hôtels": "✈️", "Santé": "💊", "Logement": "🏠",
     "Retraits espèces": "🏧", "Virements émis": "💸", "Frais bancaires": "🏦", "Administratif": "📄",
     "Loisirs": "🎮", "Cadeaux & famille": "💝", "Divers": "📦", "Non catégorisé": "❔",

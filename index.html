@@ -494,6 +494,7 @@ const PFM = (() => {
     { name: "Livraison repas", type: "expense" },
     { name: "Abonnements & digital", type: "expense" },
     { name: "Télécom", type: "expense" },
+    { name: "Eau / Électricité", type: "expense" },
     { name: "Transport & carburant", type: "expense" },
     { name: "Shopping & vêtements", type: "expense" },
     { name: "Sport", type: "expense" },
@@ -523,6 +524,7 @@ const PFM = (() => {
     [/MCDO|MC ?DONALD|SHAWARMA|CUCINA|PIZZ|BURGER|\bKFC\b|CAFE|COFFEE|STARBUCKS|FRESH BOL|SMOOTHIE|ADHAM CHEF|CTR FOOD|RESTAU|SUSHI|TACOS|\bPAUL\b/, "Restaurants & cafés"],
     [/NETFLIX|SPOTIFY|APPLE\.COM|ANTHROPIC|CLAUDE|GOOGLE|CLEENG|YOUTUBE|DISNEY|SHAHID|\bOSN\b|OPENAI|CHATGPT|AMAZON PRIME|MICROSOFT/, "Abonnements & digital"],
     [/\bIAM\b|INWI|ORANGE|MAROC TELECOM/, "Télécom"],
+    [/\bSRM\b|SRM-?CS|LYDEC|REDAL|AMENDIS|\bONEE\b|\bRADEE/, "Eau / Électricité"],
     [/CIRCLE K|AFRIQUIA|SHELL|TOTAL ?ENERGIES|WINXO|PETROM|OLA ENERGY|AUTOROUTE|TAXI|YASSIR|CAREEM|UBER|INDRIVE|ONCF|PARKING|STATION/, "Transport & carburant"],
     [/PLANET SPORT|DECATHLON|GO SPORT|CITY CLUB|FITNESS|\bGYM\b/, "Sport"],
     [/LEFTIES|KOTON|ZARA|H&M|LC WAIKIKI|DEFACTO|BERSHKA|PULL ?& ?BEAR|MANGO|MASSIMO|PRIMARK/, "Shopping & vêtements"],
@@ -544,7 +546,7 @@ const PFM = (() => {
 
   // Budgets proposés (MAD / mois), calibrés sur les dépenses observées pour viser l'objectif d'épargne mensuel.
   const PROPOSED_BUDGETS = {
-    "Logement": 3520, "Retraits espèces": 2000, "Repas au travail": 1000, "Courses": 2000,
+    "Logement": 3520, "Eau / Électricité": 400, "Retraits espèces": 2000, "Repas au travail": 1000, "Courses": 2000,
     "Shopping & vêtements": 800, "Abonnements & digital": 700, "Livraison repas": 600,
     "Restaurants & cafés": 600, "Sport": 600, "Cadeaux & famille": 500, "Télécom": 400,
     "Transport & carburant": 400, "Loisirs": 400, "Santé": 300, "Divers": 300,
@@ -554,7 +556,7 @@ const PFM = (() => {
   const ICONS = {
     "Salaire": "💼", "Cashback & remboursements": "🎁", "Autres revenus": "💰", "Transfert interne": "🔁",
     "Daret (épargne)": "🤝", "Courses": "🛒", "Repas au travail": "🥪", "Restaurants & cafés": "🍽️",
-    "Livraison repas": "🛵", "Abonnements & digital": "📺", "Télécom": "📱", "Transport & carburant": "⛽",
+    "Livraison repas": "🛵", "Abonnements & digital": "📺", "Télécom": "📱", "Eau / Électricité": "💡", "Transport & carburant": "⛽",
     "Shopping & vêtements": "🛍️", "Sport": "🏋️", "Voyages & hôtels": "✈️", "Santé": "💊", "Logement": "🏠",
     "Retraits espèces": "🏧", "Virements émis": "💸", "Frais bancaires": "🏦", "Administratif": "📄",
     "Loisirs": "🎮", "Cadeaux & famille": "💝", "Divers": "📦", "Non catégorisé": "❔",
@@ -920,6 +922,20 @@ function load() {
   } catch (e) { /* stockage indisponible */ }
   return PFM.emptyState();
 }
+// Ajout ponctuel de nouveaux budgets proposés aux budgets déjà personnalisés (une seule fois chacun)
+const BUDGET_MIGRATIONS = { "eau-elec": ["Eau / Électricité", 400] };
+function migrateBudgets() {
+  const st = state.settings, done = st.budgetMigrations || [];
+  if (!st.budgets) return false;
+  let changed = false;
+  for (const [id, [cat, val]] of Object.entries(BUDGET_MIGRATIONS)) {
+    if (done.includes(id)) continue;
+    if (!(cat in st.budgets)) st.budgets = { ...st.budgets, [cat]: val };
+    st.budgetMigrations = [...(st.budgetMigrations || []), id]; changed = true;
+  }
+  return changed;
+}
+const migratedAtLoad = migrateBudgets();
 let snap = PFM.snapshot(state);
 function save(opts) {
   snap = PFM.stamp(state, snap, Date.now());
@@ -1527,6 +1543,7 @@ const Sync = (() => {
         state = PFM.mergeStates(state, remote);
         state.settings = { ...PFM.DEFAULT_SETTINGS, ...state.settings };
         snap = PFM.snapshot(state);
+        migrateBudgets();
         save({ noSync: true });
         await upload(f.id, await PFM.encryptVault(key, salt, state));
       } else {
@@ -1699,6 +1716,7 @@ $("resetBtn").onclick = () => ($("resetConfirm").hidden = false);
 $("resetYes").onclick = () => { state = { ...PFM.emptyState(), ts: state.ts, deleted: state.deleted }; save(); ui.period = null; $("resetConfirm").hidden = true; render(); toast("Données effacées."); };
 
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 150); });
+if (migratedAtLoad) save();
 route();
 })();
 </script>

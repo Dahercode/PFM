@@ -503,6 +503,20 @@ function load() {
   } catch (e) { /* stockage indisponible */ }
   return PFM.emptyState();
 }
+// Ajout ponctuel de nouveaux budgets proposés aux budgets déjà personnalisés (une seule fois chacun)
+const BUDGET_MIGRATIONS = { "eau-elec": ["Eau / Électricité", 400] };
+function migrateBudgets() {
+  const st = state.settings, done = st.budgetMigrations || [];
+  if (!st.budgets) return false;
+  let changed = false;
+  for (const [id, [cat, val]] of Object.entries(BUDGET_MIGRATIONS)) {
+    if (done.includes(id)) continue;
+    if (!(cat in st.budgets)) st.budgets = { ...st.budgets, [cat]: val };
+    st.budgetMigrations = [...(st.budgetMigrations || []), id]; changed = true;
+  }
+  return changed;
+}
+const migratedAtLoad = migrateBudgets();
 let snap = PFM.snapshot(state);
 function save(opts) {
   snap = PFM.stamp(state, snap, Date.now());
@@ -1110,6 +1124,7 @@ const Sync = (() => {
         state = PFM.mergeStates(state, remote);
         state.settings = { ...PFM.DEFAULT_SETTINGS, ...state.settings };
         snap = PFM.snapshot(state);
+        migrateBudgets();
         save({ noSync: true });
         await upload(f.id, await PFM.encryptVault(key, salt, state));
       } else {
@@ -1282,6 +1297,7 @@ $("resetBtn").onclick = () => ($("resetConfirm").hidden = false);
 $("resetYes").onclick = () => { state = { ...PFM.emptyState(), ts: state.ts, deleted: state.deleted }; save(); ui.period = null; $("resetConfirm").hidden = true; render(); toast("Données effacées."); };
 
 let rz; window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(render, 150); });
+if (migratedAtLoad) save();
 route();
 })();
 </script>
