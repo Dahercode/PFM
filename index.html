@@ -547,7 +547,7 @@ const PFM = (() => {
   // Budgets proposés (MAD / mois), calibrés sur les dépenses observées pour viser l'objectif d'épargne mensuel.
   const PROPOSED_BUDGETS = {
     "Logement": 3520, "Eau / Électricité": 400, "Retraits espèces": 2000, "Repas au travail": 1000, "Courses": 2000,
-    "Shopping & vêtements": 800, "Abonnements & digital": 700, "Livraison repas": 600,
+    "Shopping & vêtements": 500, "Abonnements & digital": 700, "Livraison repas": 600,
     "Restaurants & cafés": 600, "Sport": 600, "Cadeaux & famille": 500, "Télécom": 400,
     "Transport & carburant": 400, "Loisirs": 400, "Santé": 300, "Divers": 300,
     "Administratif": 100, "Frais bancaires": 20,
@@ -923,14 +923,16 @@ function load() {
   return PFM.emptyState();
 }
 // Ajout ponctuel de nouveaux budgets proposés aux budgets déjà personnalisés (une seule fois chacun)
-const BUDGET_MIGRATIONS = { "eau-elec": ["Eau / Électricité", 400] };
+// [catégorie, nouveau montant, ancien montant attendu] : sans ancien montant = ajout si absent ;
+// avec ancien montant = mise à jour seulement si l'utilisateur ne l'avait pas modifié.
+const BUDGET_MIGRATIONS = { "eau-elec": ["Eau / Électricité", 400], "shopping-500": ["Shopping & vêtements", 500, 800] };
 function migrateBudgets() {
   const st = state.settings, done = st.budgetMigrations || [];
   if (!st.budgets) return false;
   let changed = false;
-  for (const [id, [cat, val]] of Object.entries(BUDGET_MIGRATIONS)) {
+  for (const [id, [cat, val, from]] of Object.entries(BUDGET_MIGRATIONS)) {
     if (done.includes(id)) continue;
-    if (!(cat in st.budgets)) st.budgets = { ...st.budgets, [cat]: val };
+    if (from === undefined ? !(cat in st.budgets) : st.budgets[cat] === from) st.budgets = { ...st.budgets, [cat]: val };
     st.budgetMigrations = [...(st.budgetMigrations || []), id]; changed = true;
   }
   return changed;

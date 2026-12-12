@@ -504,14 +504,16 @@ function load() {
   return PFM.emptyState();
 }
 // Ajout ponctuel de nouveaux budgets proposés aux budgets déjà personnalisés (une seule fois chacun)
-const BUDGET_MIGRATIONS = { "eau-elec": ["Eau / Électricité", 400] };
+// [catégorie, nouveau montant, ancien montant attendu] : sans ancien montant = ajout si absent ;
+// avec ancien montant = mise à jour seulement si l'utilisateur ne l'avait pas modifié.
+const BUDGET_MIGRATIONS = { "eau-elec": ["Eau / Électricité", 400], "shopping-500": ["Shopping & vêtements", 500, 800] };
 function migrateBudgets() {
   const st = state.settings, done = st.budgetMigrations || [];
   if (!st.budgets) return false;
   let changed = false;
-  for (const [id, [cat, val]] of Object.entries(BUDGET_MIGRATIONS)) {
+  for (const [id, [cat, val, from]] of Object.entries(BUDGET_MIGRATIONS)) {
     if (done.includes(id)) continue;
-    if (!(cat in st.budgets)) st.budgets = { ...st.budgets, [cat]: val };
+    if (from === undefined ? !(cat in st.budgets) : st.budgets[cat] === from) st.budgets = { ...st.budgets, [cat]: val };
     st.budgetMigrations = [...(st.budgetMigrations || []), id]; changed = true;
   }
   return changed;

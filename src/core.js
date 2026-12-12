@@ -74,7 +74,7 @@ const PFM = (() => {
   // Budgets proposés (MAD / mois), calibrés sur les dépenses observées pour viser l'objectif d'épargne mensuel.
   const PROPOSED_BUDGETS = {
     "Logement": 3520, "Eau / Électricité": 400, "Retraits espèces": 2000, "Repas au travail": 1000, "Courses": 2000,
-    "Shopping & vêtements": 800, "Abonnements & digital": 700, "Livraison repas": 600,
+    "Shopping & vêtements": 500, "Abonnements & digital": 700, "Livraison repas": 600,
     "Restaurants & cafés": 600, "Sport": 600, "Cadeaux & famille": 500, "Télécom": 400,
     "Transport & carburant": 400, "Loisirs": 400, "Santé": 300, "Divers": 300,
     "Administratif": 100, "Frais bancaires": 20,
