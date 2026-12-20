@@ -297,7 +297,7 @@ const PFM = (() => {
     return (list || allTransactions(state)).map((t) => {
       const c = categorize(t, state);
       const d = state.settings.dateBasis === "booking" ? t.date : t.txDate;
-      return { ...t, category: c.category, catSource: c.source, type: CAT_TYPE[c.category] || "expense", period: periodKey(d, sd), refDate: d };
+      return { ...t, bank: (state.bankOverrides && state.bankOverrides[t.id]) || t.bank, origBank: t.bank, category: c.category, catSource: c.source, type: CAT_TYPE[c.category] || "expense", period: periodKey(d, sd), refDate: d };
     }).filter((t) => !cutoff || t.refDate >= cutoff);
   }
 
@@ -338,6 +338,7 @@ const PFM = (() => {
     for (const t of state.transactions) snap["tx:" + t.id] = "1";
     for (const [k, v] of Object.entries(state.rules)) snap["rule:" + k] = v;
     for (const [k, v] of Object.entries(state.overrides)) snap["ov:" + k] = v;
+    for (const [k, v] of Object.entries(state.bankOverrides || {})) snap["bov:" + k] = v;
     for (const r of state.recurring || []) snap["rec:" + r.id] = JSON.stringify(r);
     snap.settings = JSON.stringify(state.settings);
     return snap;
@@ -381,11 +382,11 @@ const PFM = (() => {
     const recurring = Object.values(mapMerge(ra, rb, "rec:"));
     const settings = (tb.settings || 0) > (ta.settings || 0) ? { ...DEFAULT_SETTINGS, ...b.settings } : { ...DEFAULT_SETTINGS, ...a.settings };
 
-    // purge des marques de suppression de plus de 400 jours
+    const merged = { version: 1, transactions, recurring, rules: mapMerge(a.rules, b.rules, "rule:"), overrides: mapMerge(a.overrides, b.overrides, "ov:"), bankOverrides: mapMerge(a.bankOverrides, b.bankOverrides, "bov:"), settings, ts, deleted: del };
+    // purge des marques de suppression de plus de 400 jours (après la fusion, pour qu'elles aient servi)
     const limit = Date.now() - 400 * 86400000;
     for (const k of Object.keys(del)) if (del[k] < limit) delete del[k];
-
-    return { version: 1, transactions, recurring, rules: mapMerge(a.rules, b.rules, "rule:"), overrides: mapMerge(a.overrides, b.overrides, "ov:"), settings, ts, deleted: del };
+    return merged;
   }
 
   const b64 = (u8) => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -413,7 +414,7 @@ const PFM = (() => {
   }
 
   function emptyState() {
-    return { version: 1, transactions: [], recurring: [], rules: {}, overrides: {}, settings: { ...DEFAULT_SETTINGS }, ts: {}, deleted: {} };
+    return { version: 1, transactions: [], recurring: [], rules: {}, overrides: {}, bankOverrides: {}, settings: { ...DEFAULT_SETTINGS }, ts: {}, deleted: {} };
   }
 
   return { BANKS, CATEGORIES, CAT_TYPE, DEFAULT_SETTINGS, PROPOSED_BUDGETS, ICONS, hash, materializeRecurring, allTransactions, plannedTransactions, periodBounds, trackingCutoff, snapshot, stamp, mergeStates, deriveKey, newSalt, encryptVault, decryptVault, parseLabel, readImport, normalize, merge, categorize, enrich, summarize, periodKey, periodLabel, emptyState, norm };

@@ -499,7 +499,7 @@ const ui = { tab: "accueil", bank: "all", period: null, cat: "", q: "", all: fal
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (s && s.version === 1) { s.settings = { ...PFM.DEFAULT_SETTINGS, ...s.settings }; s.recurring = s.recurring || []; s.ts = s.ts || {}; s.deleted = s.deleted || {}; return s; }
+    if (s && s.version === 1) { s.settings = { ...PFM.DEFAULT_SETTINGS, ...s.settings }; s.recurring = s.recurring || []; s.bankOverrides = s.bankOverrides || {}; s.ts = s.ts || {}; s.deleted = s.deleted || {}; return s; }
   } catch (e) { /* stockage indisponible */ }
   return PFM.emptyState();
 }
@@ -619,7 +619,7 @@ function render() {
   const v = view(), sd = sdOf();
 
   // comptes
-  const present = [...new Set(allTx.map((t) => t.bank))];
+  const present = [...new Set([...allTx.map((t) => t.bank), ...Object.values(state.bankOverrides || {})])];
   $("bankChips").innerHTML = present.length < 2 ? "" : [["all", "Tous"], ...present.map((b) => [b, PFM.BANKS[b]])]
     .map(([k, n]) => `<button class="chip ${ui.bank === k ? "on" : ""}" data-bank="${k}">${esc(n)}</button>`).join("");
   const co = PFM.trackingCutoff(state.settings);
@@ -947,18 +947,29 @@ function openTx(id) {
   $("txSheet").innerHTML = `<div class="grab"></div>
     <div class="rowx"><div class="av" style="width:48px;height:48px;font-size:22px">${icon(t.category)}</div><div><h2 style="margin:0">${esc(t.merchant)}</h2><div class="sub">${esc(dayLabel(t.refDate))}${t.planned ? " · prévu" : ""}${t.pending ? " · en cours" : ""}</div></div></div>
     <div class="tx-amount num ${t.amount > 0 ? "pos" : ""}">${signed(t.amount)}</div>
-    <dl class="kv"><dt>Compte</dt><dd>${esc(PFM.BANKS[t.bank])}</dd><dt>Date</dt><dd>${fmtDate(t.refDate)}${t.date !== t.refDate ? ` (comptabilisée le ${fmtDate(t.date)})` : ""}</dd><dt>Libellé</dt><dd>${esc(t.label)}</dd>${t.recurringId ? `<dt>Type</dt><dd>Opération récurrente</dd>` : ""}</dl>
+    <dl class="kv"><dt>Date</dt><dd>${fmtDate(t.refDate)}${t.date !== t.refDate ? ` (comptabilisée le ${fmtDate(t.date)})` : ""}</dd><dt>Libellé</dt><dd>${esc(t.label)}</dd>${t.recurringId ? `<dt>Type</dt><dd>Opération récurrente</dd>` : ""}</dl>
+    <div class="field"><label for="txBank">Compte</label><select id="txBank" style="width:100%">${Object.entries(PFM.BANKS).map(([k, n]) => `<option value="${k}" ${k === t.bank ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+      <div class="hint">${t.recurringId ? "S'applique à toutes les occurrences de cette opération récurrente." : t.origBank && t.origBank !== t.bank ? `Importée depuis ${esc(PFM.BANKS[t.origBank])}, compte corrigé.` : t.manual ? "" : "La correction est conservée même si tu réimportes ce compte."}</div></div>
     <div class="field"><label for="txCat">Catégorie</label><select id="txCat" style="width:100%">${catOptions(t.category)}</select></div>
     ${t.recurringId ? "" : `<div class="field"><label style="font-weight:500"><input type="checkbox" id="txLearn" ${t.manual ? "" : "checked"}> Appliquer à toutes les opérations « ${esc(t.merchant)} »</label></div>`}
     <div class="actions">${deletable ? `<button class="btn danger" id="txDel">Supprimer</button>` : ""}<button class="btn" data-close>Fermer</button><button class="btn primary" id="txSave">Enregistrer</button></div>`;
   $("txSave").onclick = () => {
-    const cat = $("txCat").value;
-    if (t.recurringId) { const r = state.recurring.find((x) => x.id === t.recurringId); if (r) { r.category = cat; save(); render(); } }
-    else if ($("txLearn") && $("txLearn").checked) setRule(t.merchantKey, cat);
-    else { state.overrides[t.id] = cat; save(); render(); }
+    const cat = $("txCat").value, bank = $("txBank").value;
+    const bankChanged = bank !== t.bank, catChanged = cat !== t.category;
+    if (bankChanged) {
+      if (t.recurringId) { const r = state.recurring.find((x) => x.id === t.recurringId); if (r) r.bank = bank; }
+      else if (t.manual) { const m = state.transactions.find((x) => x.id === t.id); if (m) m.bank = bank; }
+      else { state.bankOverrides = state.bankOverrides || {}; if (bank === t.origBank) delete state.bankOverrides[t.id]; else state.bankOverrides[t.id] = bank; }
+    }
+    if (catChanged) {
+      if (t.recurringId) { const r = state.recurring.find((x) => x.id === t.recurringId); if (r) r.category = cat; save(); render(); }
+      else if ($("txLearn") && $("txLearn").checked) setRule(t.merchantKey, cat);
+      else { state.overrides[t.id] = cat; save(); render(); }
+    } else if (bankChanged) { save(); render(); }
+    if (bankChanged) toast(`Compte modifié : ${PFM.BANKS[bank]}.`);
     $("txDlg").close(); refreshDetail();
   };
-  if (deletable) $("txDel").onclick = () => { state.transactions = state.transactions.filter((x) => x.id !== t.id); delete state.overrides[t.id]; save(); render(); $("txDlg").close(); toast("Opération supprimée."); };
+  if (deletable) $("txDel").onclick = () => { state.transactions = state.transactions.filter((x) => x.id !== t.id); delete state.overrides[t.id]; delete (state.bankOverrides || {})[t.id]; save(); render(); $("txDlg").close(); toast("Opération supprimée."); };
   openSheet("txDlg");
 }
 function setRule(key, cat) {
