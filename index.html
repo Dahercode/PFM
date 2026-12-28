@@ -724,15 +724,22 @@ const PFM = (() => {
         const key = `${y}-${pad(m)}`;
         if (r.end && key > r.end) break;
         const last = new Date(y, m, 0).getDate();
-        const date = `${key}-${pad(Math.min(r.day, last))}`;
-        if (date > until) break;
+        const baseDate = `${key}-${pad(Math.min(r.day, last))}`;
+        if (baseDate > until) break;
+        m++; if (m === 13) { m = 1; y++; }
+        // exception ponctuelle sur cette occurrence (montant, date, libellé… ou suppression)
+        const ex = (r.exceptions && r.exceptions[key]) || {};
+        if (ex.skip) continue;
+        const date = ex.date || baseDate;
+        if (date > until) continue;
+        const label = ex.label || r.label;
         out.push({
           planned: date > today,
-          id: "r" + hash(`${r.id}|${key}`), bank: r.bank, date, valueDate: date, txDate: date,
-          label: r.label, merchant: r.label, merchantKey: norm(r.label), amount: r.amount,
-          pending: false, manual: true, recurringId: r.id, fixedCategory: r.category,
+          id: "r" + hash(`${r.id}|${key}`), bank: ex.bank || r.bank, date, valueDate: date, txDate: date,
+          label, merchant: label, merchantKey: norm(label), amount: ex.amount !== undefined ? ex.amount : r.amount,
+          pending: false, manual: true, recurringId: r.id, recurringKey: key, edited: Object.keys(ex).length > 0,
+          fixedCategory: ex.category || r.category,
         });
-        m++; if (m === 13) { m = 1; y++; }
       }
     }
     return out;
@@ -1363,8 +1370,10 @@ function renderOps(v) {
   $("txList")._rows = rows;
 }
 function openTx(id) {
-  const t = ($("txList")._rows || []).find((x) => x.id === id) || PFM.enrich(state).find((x) => x.id === id);
+  const t = ($("txList")._rows || []).find((x) => x.id === id) || PFM.enrich(state).find((x) => x.id === id)
+    || PFM.enrich(state, PFM.materializeRecurring(state, todayIso(), "2999-12-31")).find((x) => x.id === id);
   if (!t) return;
+  if (t.manual) return editManual(t);
   const deletable = t.manual && !t.recurringId;
   $("txSheet").innerHTML = `<div class="grab"></div>
     <div class="rowx"><div class="av" style="width:48px;height:48px;font-size:22px">${icon(t.category)}</div><div><h2 style="margin:0">${esc(t.merchant)}</h2><div class="sub">${esc(dayLabel(t.refDate))}${t.planned ? " · prévu" : ""}${t.pending ? " · en cours" : ""}</div></div></div>
@@ -1394,6 +1403,101 @@ function openTx(id) {
   if (deletable) $("txDel").onclick = () => { state.transactions = state.transactions.filter((x) => x.id !== t.id); delete state.overrides[t.id]; delete (state.bankOverrides || {})[t.id]; save(); render(); $("txDlg").close(); toast("Opération supprimée."); };
   openSheet("txDlg");
 }
+// ---------- modification d'une saisie (ponctuelle ou récurrente) ----------
+const prevKey = (key) => { let [y, m] = key.split("-").map(Number); m--; if (!m) { m = 12; y--; } return `${y}-${String(m).padStart(2, "0")}`; };
+const baseDate = (r, key) => { const [y, m] = key.split("-").map(Number); return `${key}-${String(Math.min(r.day, new Date(y, m, 0).getDate())).padStart(2, "0")}`; };
+function editManual(t) {
+  const r = t.recurringId ? state.recurring.find((x) => x.id === t.recurringId) : null;
+  const key = t.recurringKey;
+  const monthName = key ? PFM.periodLabel(key, 1, true) : "";
+  let sens = t.amount >= 0 ? 1 : -1, confirmDelSeries = false;
+  $("txSheet").innerHTML = `<div class="grab"></div>
+    <div class="rowx"><div class="av" style="width:48px;height:48px;font-size:22px">${icon(t.category)}</div><div><h2 style="margin:0">Modifier l'opération</h2>
+      <div class="sub">${r ? `Récurrente · le ${r.day} de chaque mois${t.edited ? " · occurrence modifiée" : ""}` : "Saisie manuelle"}${t.planned ? " · prévue" : ""}</div></div></div>
+    <div class="field" style="margin-top:14px"><div class="seg" id="eSens" style="width:100%"><button type="button" data-s="-1" class="${sens < 0 ? "on" : ""}" style="flex:1">Dépense</button><button type="button" data-s="1" class="${sens > 0 ? "on" : ""}" style="flex:1">Entrée</button></div></div>
+    <div class="field"><input type="number" id="eAmount" min="0" step="0.01" value="${Math.abs(t.amount)}" inputmode="decimal" style="width:100%;font-size:26px;font-weight:700;text-align:center"></div>
+    <div class="field"><label for="eLabel">Libellé</label><input type="text" id="eLabel" value="${esc(t.label)}" style="width:100%"></div>
+    <div class="rowx" style="align-items:flex-start">
+      <div class="field" style="flex:1;min-width:140px"><label for="eDate">Date</label><input type="date" id="eDate" value="${t.date}" style="width:100%"></div>
+      <div class="field" style="flex:1;min-width:140px"><label for="eBank">Compte</label><select id="eBank" style="width:100%">${Object.entries(PFM.BANKS).map(([k, n]) => `<option value="${k}" ${k === t.bank ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
+    </div>
+    <div class="field"><label for="eCat">Catégorie</label><select id="eCat" style="width:100%">${catOptions(t.category)}</select></div>
+    ${r ? `<div class="field"><label>Appliquer à</label>
+      <label style="font-weight:500;display:block;margin:4px 0"><input type="radio" name="eScope" value="one" checked> Cette occurrence seulement (${esc(monthName)})</label>
+      <label style="font-weight:500;display:block;margin:4px 0"><input type="radio" name="eScope" value="next"> Celle-ci et les suivantes</label>
+      <label style="font-weight:500;display:block;margin:4px 0"><input type="radio" name="eScope" value="all"> Toute la série, passé compris</label>
+      <div class="hint">Ex. augmentation de salaire : « Celle-ci et les suivantes » sur le premier mois concerné.</div></div>` : ""}
+    <div class="actions"><button class="btn danger" id="eDel">Supprimer</button><button class="btn" data-close>Fermer</button><button class="btn primary" id="eSave">Enregistrer</button></div>`;
+  $("eSens").onclick = (e) => { const b = e.target.closest("[data-s]"); if (!b) return; sens = Number(b.dataset.s); $("eSens").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b)); };
+  const scope = () => (r ? document.querySelector('input[name="eScope"]:checked').value : null);
+  const clean = (id) => { delete state.overrides[id]; if (state.bankOverrides) delete state.bankOverrides[id]; };
+
+  $("eSave").onclick = () => {
+    const amount = Math.round(Number($("eAmount").value) * 100) / 100 * sens;
+    const label = $("eLabel").value.trim(), date = $("eDate").value, bank = $("eBank").value, category = $("eCat").value;
+    if (!amount || !label || !date) { toast("Montant, libellé et date sont obligatoires."); return; }
+    if (!r) {
+      const m = state.transactions.find((x) => x.id === t.id); if (!m) return;
+      Object.assign(m, { amount, label, merchant: label, merchantKey: PFM.norm(label), date, txDate: date, valueDate: date, bank, fixedCategory: category });
+      clean(t.id); toast("Opération modifiée.");
+    } else {
+      const sc = scope();
+      if (sc === "one") {
+        const ex = {};
+        if (amount !== r.amount) ex.amount = amount;
+        if (label !== r.label) ex.label = label;
+        if (bank !== r.bank) ex.bank = bank;
+        if (category !== r.category) ex.category = category;
+        if (date !== baseDate(r, key)) ex.date = date;
+        const exs = { ...(r.exceptions || {}) };
+        if (Object.keys(ex).length) exs[key] = ex; else delete exs[key];
+        r.exceptions = exs; clean(t.id);
+        toast(`Occurrence de ${monthName} modifiée.`);
+      } else if (sc === "all" || key <= r.start) {
+        Object.assign(r, { amount, label, bank, category, day: Number(date.slice(8, 10)) });
+        toast("Toute la série a été modifiée.");
+      } else {
+        const exs = r.exceptions || {};
+        const later = Object.fromEntries(Object.entries(exs).filter(([k]) => k > key));
+        const nr = { ...r, id: PFM.hash(r.id + key + Math.random()), start: key, amount, label, bank, category, day: Number(date.slice(8, 10)), exceptions: later };
+        r.exceptions = Object.fromEntries(Object.entries(exs).filter(([k]) => k < key));
+        r.end = prevKey(key);
+        state.recurring.push(nr);
+        toast(`Nouveau montant appliqué à partir de ${monthName}.`);
+      }
+    }
+    save(); render(); $("txDlg").close(); refreshDetail();
+  };
+
+  $("eDel").onclick = () => {
+    if (!r) {
+      state.transactions = state.transactions.filter((x) => x.id !== t.id); clean(t.id);
+      toast("Opération supprimée.");
+    } else {
+      const sc = scope();
+      if (sc === "one") { r.exceptions = { ...(r.exceptions || {}), [key]: { skip: true } }; clean(t.id); toast(`Occurrence de ${monthName} supprimée.`); }
+      else if (sc === "next" && key > r.start) {
+        r.end = prevKey(key);
+        r.exceptions = Object.fromEntries(Object.entries(r.exceptions || {}).filter(([k]) => k < key));
+        toast(`Série arrêtée avant ${monthName}.`);
+      } else {
+        if (!confirmDelSeries) { confirmDelSeries = true; $("eDel").textContent = "Confirmer : supprimer toute la série"; return; }
+        state.recurring = state.recurring.filter((x) => x.id !== r.id); toast("Série supprimée, passé compris.");
+      }
+    }
+    save(); render(); $("txDlg").close(); refreshDetail();
+  };
+  openSheet("txDlg");
+}
+function editRecurringSeries(recId) {
+  const occ = PFM.materializeRecurring(state, todayIso(), "2999-12-31").filter((o) => o.recurringId === recId);
+  if (!occ.length) { toast("Aucune occurrence à modifier pour cette série."); return; }
+  const past = occ.filter((o) => !o.planned);
+  const o = past.length ? past[past.length - 1] : occ[0];
+  editManual({ ...o, category: o.fixedCategory, refDate: o.date });
+  const all = document.querySelector('input[name="eScope"][value="all"]'); if (all) all.checked = true;
+}
+
 function setRule(key, cat) {
   state.rules[key] = cat;
   const ids = new Set(state.transactions.filter((t) => t.merchantKey === key).map((t) => t.id));
@@ -1455,7 +1559,7 @@ function renderSettings() {
   $("trackHint").textContent = co ? `Suivi effectif à partir du ${fmtDate(co)} (début du cycle contenant cette date). Les opérations antérieures restent stockées.` : "Tout l'historique est pris en compte.";
   $("clientId").value = Sync.clientId();
   $("recList").innerHTML = state.recurring.length ? state.recurring.map((x) => `<div><span>${icon(x.category)} <b>${esc(x.label)}</b> · ${signed0(x.amount)} · le ${x.day}${x.end ? ` · arrêtée` : ""}</span>
-    <span class="rowx">${x.end ? "" : `<button class="btn sm" data-stoprec="${x.id}">Arrêter</button>`}<button class="btn sm danger" data-delrec="${x.id}">Supprimer</button></span></div>`).join("")
+    <span class="rowx"><button class="btn sm" data-editrec="${x.id}">Modifier</button>${x.end ? "" : `<button class="btn sm" data-stoprec="${x.id}">Arrêter</button>`}<button class="btn sm danger" data-delrec="${x.id}">Supprimer</button></span></div>`).join("")
     : `<div class="dim">Aucune. Ajoute-en avec ＋ en cochant « Répéter chaque mois ».</div>`;
   const r = Object.entries(state.rules);
   $("rulesList").innerHTML = r.length ? r.map(([k, c]) => `<div><span>${esc(k)} → ${icon(c)} <b>${esc(c)}</b></span><button class="btn sm" data-delrule="${esc(k)}">Supprimer</button></div>`).join("")
@@ -1716,6 +1820,7 @@ $("basis").onchange = (e) => { state.settings.dateBasis = e.target.value; ui.per
 $("trackStart").onchange = (e) => { state.settings.trackingStart = e.target.value; ui.period = null; save(); render(); };
 $("trackAll").onclick = () => { state.settings.trackingStart = ""; ui.period = null; save(); render(); };
 $("recList").onclick = (e) => {
+  if (e.target.dataset.editrec) return editRecurringSeries(e.target.dataset.editrec);
   const stop = e.target.dataset.stoprec, del = e.target.dataset.delrec;
   if (stop) { const r = state.recurring.find((x) => x.id === stop); r.end = todayIso().slice(0, 7); }
   if (del) state.recurring = state.recurring.filter((x) => x.id !== del);

@@ -251,15 +251,22 @@ const PFM = (() => {
         const key = `${y}-${pad(m)}`;
         if (r.end && key > r.end) break;
         const last = new Date(y, m, 0).getDate();
-        const date = `${key}-${pad(Math.min(r.day, last))}`;
-        if (date > until) break;
+        const baseDate = `${key}-${pad(Math.min(r.day, last))}`;
+        if (baseDate > until) break;
+        m++; if (m === 13) { m = 1; y++; }
+        // exception ponctuelle sur cette occurrence (montant, date, libellé… ou suppression)
+        const ex = (r.exceptions && r.exceptions[key]) || {};
+        if (ex.skip) continue;
+        const date = ex.date || baseDate;
+        if (date > until) continue;
+        const label = ex.label || r.label;
         out.push({
           planned: date > today,
-          id: "r" + hash(`${r.id}|${key}`), bank: r.bank, date, valueDate: date, txDate: date,
-          label: r.label, merchant: r.label, merchantKey: norm(r.label), amount: r.amount,
-          pending: false, manual: true, recurringId: r.id, fixedCategory: r.category,
+          id: "r" + hash(`${r.id}|${key}`), bank: ex.bank || r.bank, date, valueDate: date, txDate: date,
+          label, merchant: label, merchantKey: norm(label), amount: ex.amount !== undefined ? ex.amount : r.amount,
+          pending: false, manual: true, recurringId: r.id, recurringKey: key, edited: Object.keys(ex).length > 0,
+          fixedCategory: ex.category || r.category,
         });
-        m++; if (m === 13) { m = 1; y++; }
       }
     }
     return out;
